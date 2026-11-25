@@ -1,0 +1,78 @@
+"""
+Detection-Node (erste Version).
+
+Abonniert die Kamera-Topics der Simulation und loggt alle 2 s, wie viele Nachrichten pro
+Topic angekommen sind. Damit wird geprüft, dass der Container die Daten der Simulation
+empfängt; die eigentliche Erkennung folgt in späteren Schritten.
+"""
+import rclpy
+from rclpy.node import Node
+from sensor_msgs.msg import Image, CameraInfo
+from geometry_msgs.msg import TransformStamped
+
+REPORT_PERIOD = 2.0  # s
+
+
+class DetectionNode(Node):
+
+    def __init__(self):
+        super().__init__("detection_node")
+
+        # Jeweils die neueste Nachricht pro Topic (None bis zur ersten Nachricht)
+        self._rgb = None
+        self._depth = None
+        self._camera_info = None
+        self._extrinsics = None
+
+        # Empfangene Nachrichten pro Topic seit der letzten Ausgabe
+        self._counts = {"rgb": 0, "depth": 0, "camera_info": 0, "extrinsics": 0}
+
+        # Queue-Tiefe 1: Nur die neueste Nachricht zählt, ältere werden verworfen.
+        self.create_subscription(Image, "/mj/camera/rgb", self._on_rgb, 1)
+        self.create_subscription(Image, "/mj/camera/depth", self._on_depth, 1)
+        self.create_subscription(CameraInfo, "/mj/camera/camera_info", self._on_camera_info, 1)
+        self.create_subscription(TransformStamped, "/mj/camera/extrinsics", self._on_extrinsics, 1)
+
+        self.create_timer(REPORT_PERIOD, self._report)
+        self.get_logger().info("Waiting for camera data on /mj/camera/...")
+
+    # Callbacks: Nachricht nur speichern und zählen; hier kein Logging (4 x 30 Hz)
+    def _on_rgb(self, msg):
+        self._rgb = msg
+        self._counts["rgb"] += 1
+
+    def _on_depth(self, msg):
+        self._depth = msg
+        self._counts["depth"] += 1
+
+    def _on_camera_info(self, msg):
+        self._camera_info = msg
+        self._counts["camera_info"] += 1
+
+    def _on_extrinsics(self, msg):
+        self._extrinsics = msg
+        self._counts["extrinsics"] += 1
+
+    def _report(self):
+        """Loggt die Empfangsrate jedes Topics und setzt die Zähler zurück."""
+        rates = ", ".join(
+            f"{name} {count / REPORT_PERIOD:.0f} Hz" for name, count in self._counts.items())
+        self.get_logger().info(rates)
+        for name in self._counts:
+            self._counts[name] = 0
+
+
+def main():
+    rclpy.init()
+    node = DetectionNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

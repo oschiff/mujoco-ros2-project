@@ -4,3 +4,8 @@
 **/ros2_ws/log/
 __pycache__/
 .env
+
+# Local project notes and course material
+CLAUDE.md
+Projekt_Kontext_SW-Engineering.md
+06_Projekt.pdf

@@ -35,3 +35,11 @@ services:
     # ros2 launch shuts its nodes down cleanly on Ctrl+C, not on the default SIGTERM
     stop_signal: SIGINT
 
+  object_detection:
+    build: docker-object-detection
+    container_name: object_detection
+    network_mode: host
+    ipc: host
+    environment:
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+    stop_signal: SIGINT
