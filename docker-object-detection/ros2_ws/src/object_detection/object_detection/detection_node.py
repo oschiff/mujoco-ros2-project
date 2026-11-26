@@ -10,7 +10,17 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image, CameraInfo
 from geometry_msgs.msg import TransformStamped
 
+from cv_bridge import CvBridge
+import cv2
+
+from object_detection import color_filter
+from object_detection import object_finder
+
 REPORT_PERIOD = 2.0  # s
+
+# Markierungen im Debug-Bild: Farbe (BGR, Weiß) und Radius in Pixeln
+MARKER_COLOR = (255, 255, 255)
+MARKER_RADIUS = 2
 
 
 class DetectionNode(Node):
@@ -26,6 +36,8 @@ class DetectionNode(Node):
 
         # Empfangene Nachrichten pro Topic seit der letzten Ausgabe
         self._counts = {"rgb": 0, "depth": 0, "camera_info": 0, "extrinsics": 0}
+
+        self._bridge = CvBridge()
 
         # Queue-Tiefe 1: Nur die neueste Nachricht zählt, ältere werden verworfen.
         self.create_subscription(Image, "/mj/camera/rgb", self._on_rgb, 1)
@@ -54,12 +66,35 @@ class DetectionNode(Node):
         self._counts["extrinsics"] += 1
 
     def _report(self):
-        """Loggt die Empfangsrate jedes Topics und setzt die Zähler zurück."""
+        """Loggt die Empfangsraten und speichert Bild und Masken als Debug-Ausgabe."""
         rates = ", ".join(
             f"{name} {count / REPORT_PERIOD:.0f} Hz" for name, count in self._counts.items())
         self.get_logger().info(rates)
         for name in self._counts:
             self._counts[name] = 0
+
+        if self._rgb is None:
+            return
+
+        img = self._bridge.imgmsg_to_cv2(self._rgb, desired_encoding="bgr8")
+        cv2.imwrite("/tmp/rgb.png", img)
+
+        # Kopie für die Markierungen: img selbst bleibt unverändert, weil die Masken daraus
+        # berechnet werden (gelbe Punkte würden sonst die Farberkennung stören)
+        debug_img = img.copy()
+
+        for color in ("red", "blue"):
+            mask = color_filter.color_mask(img, color)
+            cv2.imwrite(f"/tmp/mask_{color}.png", mask)
+
+            objects = object_finder.find_objects(mask)
+            centres = [(round(u), round(v)) for u, v, _ in objects]
+            self.get_logger().info(f"{color}: {len(objects)} object(s) at {centres}")
+
+            for u, v in centres:
+                cv2.circle(debug_img, (u, v), MARKER_RADIUS, MARKER_COLOR, thickness=-1)
+
+        cv2.imwrite("/tmp/objects.png", debug_img)
 
 
 def main():
