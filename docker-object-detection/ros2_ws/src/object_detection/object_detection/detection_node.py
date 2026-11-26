@@ -5,6 +5,8 @@ Abonniert die Kamera-Topics der Simulation und loggt alle 2 s, wie viele Nachric
 Topic angekommen sind. Damit wird geprüft, dass der Container die Daten der Simulation
 empfängt; die eigentliche Erkennung folgt in späteren Schritten.
 """
+import math
+
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image, CameraInfo
@@ -13,8 +15,9 @@ from geometry_msgs.msg import TransformStamped
 from cv_bridge import CvBridge
 import cv2
 
-from object_detection import color_filter
-from object_detection import object_finder
+from object_detection.color_filter import color_mask
+from object_detection.object_finder import find_objects
+from object_detection.geometry import pixel_to_camera, quaternion_to_matrix, camera_to_world
 
 REPORT_PERIOD = 2.0  # s
 
@@ -66,31 +69,59 @@ class DetectionNode(Node):
         self._counts["extrinsics"] += 1
 
     def _report(self):
-        """Loggt die Empfangsraten und speichert Bild und Masken als Debug-Ausgabe."""
+        """Loggt die Empfangsraten und die Weltpositionen der erkannten Objekte."""
         rates = ", ".join(
             f"{name} {count / REPORT_PERIOD:.0f} Hz" for name, count in self._counts.items())
         self.get_logger().info(rates)
         for name in self._counts:
             self._counts[name] = 0
 
-        if self._rgb is None:
+        # Erst rechnen, wenn von jedem der vier Topics mindestens eine Nachricht da ist.
+        # Jede Variable einzeln mit "is None" prüfen: Nur so erkennt die Typprüfung
+        # (Pylance), dass sie danach nicht mehr None sind.
+        if (self._rgb is None or self._depth is None
+                or self._camera_info is None or self._extrinsics is None):
             return
 
         img = self._bridge.imgmsg_to_cv2(self._rgb, desired_encoding="bgr8")
+        # Tiefenbild: 32-Bit-Float, ein Kanal, Abstand entlang der optischen Achse in Metern
+        depth = self._bridge.imgmsg_to_cv2(self._depth, desired_encoding="32FC1")
         cv2.imwrite("/tmp/rgb.png", img)
 
+        # Intrinsik: k ist die 3x3-Kameramatrix zeilenweise als 9er-Liste
+        # [fx, 0, cx,  0, fy, cy,  0, 0, 1]
+        k = self._camera_info.k
+        fx, fy, cx, cy = k[0], k[4], k[2], k[5]
+
+        # Extrinsik: Lage (Rotation) und Position (Translation) der Kamera im Frame world
+        q = self._extrinsics.transform.rotation
+        rotation = quaternion_to_matrix(q.x, q.y, q.z, q.w)
+        t = self._extrinsics.transform.translation
+        translation = [t.x, t.y, t.z]
+
         # Kopie für die Markierungen: img selbst bleibt unverändert, weil die Masken daraus
-        # berechnet werden (gelbe Punkte würden sonst die Farberkennung stören)
+        # berechnet werden 
         debug_img = img.copy()
 
         for color in ("red", "blue"):
-            mask = color_filter.color_mask(img, color)
+            mask = color_mask(img, color)
             cv2.imwrite(f"/tmp/mask_{color}.png", mask)
 
-            objects = object_finder.find_objects(mask)
+            objects = find_objects(mask)
             centres = [(round(u), round(v)) for u, v, _ in objects]
-            self.get_logger().info(f"{color}: {len(objects)} object(s) at {centres}")
 
+            positions = []
+            for u, v in centres:
+                d = float(depth[v, u])  # numpy-Bild: erst Zeile v, dann Spalte u
+                if not math.isfinite(d) or d <= 0.0:
+                    continue  # kein gültiger Tiefenwert an diesem Pixel
+                p_camera = pixel_to_camera(u, v, d, fx, fy, cx, cy)
+                p_world = camera_to_world(p_camera, rotation, translation)
+                positions.append(tuple(round(float(c), 3) for c in p_world))
+
+            self.get_logger().info(f"{color}: {len(positions)} object(s) at {positions}")
+
+            # Mittelpunkt jedes Objekts im Bild markieren
             for u, v in centres:
                 cv2.circle(debug_img, (u, v), MARKER_RADIUS, MARKER_COLOR, thickness=-1)
 
