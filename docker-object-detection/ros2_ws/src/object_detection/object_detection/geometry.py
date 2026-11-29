@@ -2,6 +2,14 @@
 import numpy as np
 
 
+# Suchbereich im Frame world in Metern: der Objektbereich zwischen den Kisten. Objekte, die
+# schon in einer Kiste liegen (x = +-0,40), werden so nicht erneut erkannt.
+SEARCH_X_MIN = -0.25  # Innenwand linke Kiste: -0,40 + 0,30 / 2
+SEARCH_X_MAX = 0.25   # Innenwand rechte Kiste: 0,40 - 0,30 / 2
+SEARCH_Y_MIN = 0.20   # Puffer vor der Roboterbasis (Objekte ab y = 0,33)
+SEARCH_Y_MAX = 0.80   # Hintere Tischkante: 0,3 + 1,0 / 2
+
+
 def pixel_to_camera(u, v, depth, fx, fy, cx, cy):
     """
     Rechnet Pixelkoordinaten (u, v) und Tiefenwert in Kamerakoordinaten (x, y, z) um.
@@ -53,3 +61,22 @@ def camera_to_world(p_camera, rotation, translation):
     Rückgabe: numpy-Array [x, y, z] in Metern im Frame world
     """
     return rotation @ np.asarray(p_camera) + np.asarray(translation)
+
+
+def is_within_search_area(p_world):
+    """
+    Prüft, ob ein Punkt im Frame world innerhalb des vordefinierten Suchbereichs liegt.
+
+    p_world: Punkt [x, y, z] in Metern im Frame world
+    Rückgabe: True, wenn der Punkt innerhalb des Suchbereichs liegt, sonst False
+    """
+    x, y, _ = p_world
+    if SEARCH_X_MIN is not None and x <= SEARCH_X_MIN:
+        return False
+    if SEARCH_X_MAX is not None and x >= SEARCH_X_MAX:
+        return False
+    if SEARCH_Y_MIN is not None and y <= SEARCH_Y_MIN:
+        return False
+    if SEARCH_Y_MAX is not None and y >= SEARCH_Y_MAX:
+        return False
+    return True

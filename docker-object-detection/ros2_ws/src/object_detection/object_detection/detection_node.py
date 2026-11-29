@@ -17,7 +17,12 @@ import cv2
 
 from object_detection.color_filter import color_mask
 from object_detection.object_finder import find_objects
-from object_detection.geometry import pixel_to_camera, quaternion_to_matrix, camera_to_world
+from object_detection.geometry import (
+    camera_to_world,
+    is_within_search_area,
+    pixel_to_camera,
+    quaternion_to_matrix,
+)
 
 REPORT_PERIOD = 2.0  # s
 
@@ -77,8 +82,6 @@ class DetectionNode(Node):
             self._counts[name] = 0
 
         # Erst rechnen, wenn von jedem der vier Topics mindestens eine Nachricht da ist.
-        # Jede Variable einzeln mit "is None" prüfen: Nur so erkennt die Typprüfung
-        # (Pylance), dass sie danach nicht mehr None sind.
         if (self._rgb is None or self._depth is None
                 or self._camera_info is None or self._extrinsics is None):
             return
@@ -100,7 +103,7 @@ class DetectionNode(Node):
         translation = [t.x, t.y, t.z]
 
         # Kopie für die Markierungen: img selbst bleibt unverändert, weil die Masken daraus
-        # berechnet werden 
+        # berechnet werden
         debug_img = img.copy()
 
         for color in ("red", "blue"):
@@ -117,7 +120,9 @@ class DetectionNode(Node):
                     continue  # kein gültiger Tiefenwert an diesem Pixel
                 p_camera = pixel_to_camera(u, v, d, fx, fy, cx, cy)
                 p_world = camera_to_world(p_camera, rotation, translation)
-                positions.append(tuple(round(float(c), 3) for c in p_world))
+
+                if is_within_search_area(p_world):
+                    positions.append(tuple(round(float(c), 3) for c in p_world))
 
             self.get_logger().info(f"{color}: {len(positions)} object(s) at {positions}")
 

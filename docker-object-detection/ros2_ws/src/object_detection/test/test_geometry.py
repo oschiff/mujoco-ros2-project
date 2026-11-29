@@ -1,7 +1,16 @@
 """Tests für die Koordinatenumrechnungen in geometry.py."""
 import numpy as np
 
-from object_detection.geometry import camera_to_world, pixel_to_camera, quaternion_to_matrix
+from object_detection.geometry import (
+    SEARCH_X_MAX,
+    SEARCH_X_MIN,
+    SEARCH_Y_MAX,
+    SEARCH_Y_MIN,
+    camera_to_world,
+    is_within_search_area,
+    pixel_to_camera,
+    quaternion_to_matrix,
+)
 
 # Realistische Intrinsik einer 640 x 480-Kamera
 FX = FY = 500.0
@@ -63,3 +72,28 @@ def test_camera_to_world_rotates_then_translates():
     point = camera_to_world([2.0, 0.0, 0.0], rotation, [1.0, 0.0, 0.0])
 
     np.testing.assert_allclose(point, [1.0, 2.0, 0.0], atol=1e-12)
+
+
+def test_is_within_search_area_inside():
+    # Punkt innerhalb der Suchbereiche
+    assert is_within_search_area([0.0, 0.5, 0.0])
+
+
+def test_is_within_search_area_outside_x():
+    # Punkt außerhalb der Suchbereiche in x-Richtung
+    assert not is_within_search_area([-0.5, 0.5, 0.0])
+    assert not is_within_search_area([0.5, 0.5, 0.0])
+
+
+def test_is_within_search_area_outside_y():
+    # Punkt außerhalb der Suchbereiche in y-Richtung
+    assert not is_within_search_area([0.0, 0.1, 0.0])
+    assert not is_within_search_area([0.0, 1.0, 0.0])
+
+
+def test_is_within_search_area_boundary_is_outside():
+    # Ein Punkt genau auf einer Grenze gehört nicht mehr zum Suchbereich
+    assert not is_within_search_area([SEARCH_X_MIN, 0.5, 0.0])
+    assert not is_within_search_area([SEARCH_X_MAX, 0.5, 0.0])
+    assert not is_within_search_area([0.0, SEARCH_Y_MIN, 0.0])
+    assert not is_within_search_area([0.0, SEARCH_Y_MAX, 0.0])
