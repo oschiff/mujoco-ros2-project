@@ -63,6 +63,35 @@ def camera_to_world(p_camera, rotation, translation):
     return rotation @ np.asarray(p_camera) + np.asarray(translation)
 
 
+def edge_angle(p_start, p_end):
+    """
+    Berechnet den Drehwinkel einer Kante um die z-Achse (von oben gesehen).
+
+    p_start, p_end: Endpunkte der Kante [x, y, ...] im Frame world (z wird ignoriert)
+    Rückgabe: Winkel zwischen Kante und x-Achse in Radiant, im Bereich [-pi/2, pi/2)
+    """
+    angle = np.arctan2(p_end[1] - p_start[1], p_end[0] - p_start[0])
+    # Eine Kante hat keine Richtung: Von A nach B und von B nach A ist dieselbe Kante,
+    # die Winkel unterscheiden sich aber um 180°. Darum auf [-90°, 90°) abbilden.
+    if angle >= np.pi / 2:
+        angle -= np.pi
+    elif angle < -np.pi / 2:
+        angle += np.pi
+    return float(angle)
+
+
+def z_rotation_to_quaternion(angle):
+    """
+    Rechnet einen Drehwinkel um die z-Achse in ein Quaternion (qx, qy, qz, qw) um.
+
+    angle: Drehwinkel um die z-Achse in Radiant (positiv = gegen den Uhrzeigersinn,
+           von oben gesehen)
+    Rückgabe: Tupel (qx, qy, qz, qw) in ROS-Reihenfolge
+    """
+    # Drehung um den Winkel a um die Achse n: q = (n * sin(a/2), cos(a/2)), hier n = (0, 0, 1)
+    return (0.0, 0.0, float(np.sin(angle / 2)), float(np.cos(angle / 2)))
+
+
 def is_within_search_area(p_world):
     """
     Prüft, ob ein Punkt im Frame world innerhalb des vordefinierten Suchbereichs liegt.

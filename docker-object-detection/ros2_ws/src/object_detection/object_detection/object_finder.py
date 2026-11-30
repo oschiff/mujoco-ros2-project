@@ -17,8 +17,11 @@ def find_objects(mask, min_area=MIN_AREA):
 
     mask: Maske (Höhe, Breite), 255 = Pixel hat die Farbe, 0 = nicht.
     min_area: Mindestfläche in Pixeln; kleinere Flecken (Krümel) werden ignoriert.
-    Rückgabe: Liste [(u, v, area), ...] mit dem Schwerpunkt (u = Spalte, v = Zeile, Ursprung
-              oben links) und der Fläche jedes Objekts in Pixeln, größtes Objekt zuerst.
+    Rückgabe: Liste [(u, v, area, corners), ...], größtes Objekt zuerst, mit
+              u, v: Schwerpunkt in Pixeln (u = Spalte, v = Zeile, Ursprung oben links)
+              area: Fläche in Pixeln
+              corners: numpy-Array (4, 2) mit den Ecken [u, v] des kleinsten gedrehten
+                       Rechtecks um das Objekt; benachbarte Ecken folgen aufeinander
     """
     # Nur die äußeren Umrisse. Löcher innerhalb eines Flecks werden ignoriert
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -37,7 +40,12 @@ def find_objects(mask, min_area=MIN_AREA):
         # v = Gewichtete Pixelkoordinate in Zeilenrichtung y (von oben links nach unten)
         v = m["m01"] / m["m00"]
 
-        objects.append((u, v, area))
+        # Kleinstes gedrehtes Rechteck um die Kontur, ((Mitte), (Breite, Höhe), Winkel),
+        # und daraus seine 4 Ecken. Aus einer Kante berechnet die Node später, wie weit
+        # das Objekt um die z-Achse gedreht liegt.
+        corners = cv2.boxPoints(cv2.minAreaRect(contour))
+
+        objects.append((u, v, area, corners))
 
     # Größtes Objekt zuerst
     objects.sort(key=lambda obj: obj[2], reverse=True)

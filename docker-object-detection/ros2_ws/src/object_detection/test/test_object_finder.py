@@ -24,7 +24,7 @@ def test_finds_two_objects_with_their_centres(empty_mask):
 
     assert len(objects) == 2
     # Größtes Objekt zuerst: das Rechteck, dann der Kreis
-    (u_rect, v_rect, area_rect), (u_circle, v_circle, area_circle) = objects
+    (u_rect, v_rect, area_rect, _), (u_circle, v_circle, area_circle, _) = objects
     assert u_rect == pytest.approx(420, abs=1)
     assert v_rect == pytest.approx(320, abs=1)
     assert u_circle == pytest.approx(200, abs=1)
@@ -48,3 +48,18 @@ def test_min_area_is_adjustable(empty_mask):
 
 def test_empty_mask_gives_no_objects(empty_mask):
     assert find_objects(empty_mask) == []
+
+
+def test_corners_of_rotated_square(empty_mask):
+    # Um 45° gedrehtes Quadrat (Raute) mit Mitte (300, 240) und halber Diagonale 40 px
+    expected = np.array([[300, 200], [340, 240], [300, 280], [260, 240]])
+    cv2.fillPoly(empty_mask, [expected.astype(np.int32)], 255)
+
+    (_, _, _, corners), = find_objects(empty_mask)
+
+    assert corners.shape == (4, 2)
+    # Reihenfolge der Ecken ist nicht festgelegt: Zu jeder echten Ecke muss es eine
+    # gefundene Ecke in höchstens 2 px Abstand geben
+    for corner in expected:
+        distances = np.linalg.norm(corners - corner, axis=1)
+        assert distances.min() < 2.0

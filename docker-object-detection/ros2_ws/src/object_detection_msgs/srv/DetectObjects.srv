@@ -1,0 +1,30 @@
+# Erkennt alle Objekte einer Farbe im Suchbereich zwischen den Kisten.
+# Angeboten als /detect_red_object und /detect_blue_object.
+#
+# Request: leer, die Farbe ergibt sich aus dem Service-Namen
+---
+# Response
+#
+# Aufbau (Zugriff in Python z. B. response.objects.poses[0].position.x):
+#
+# success                    bool
+# objects                    geometry_msgs/PoseArray
+#   header                   std_msgs/Header
+#     stamp                  builtin_interfaces/Time   Aufnahmezeit des ausgewerteten Bildes
+#     frame_id               string                    immer "world"
+#   poses[]                  geometry_msgs/Pose        ein Eintrag pro Objekt, größtes zuerst
+#     position               geometry_msgs/Point
+#       x, y                 float64                   Objektmitte in m
+#       z                    float64                   halbe Objekthöhe in m (Greifhöhe)
+#     orientation            geometry_msgs/Quaternion
+#       x, y                 float64                   immer 0
+#       z, w                 float64                   sin(a/2), cos(a/2) mit a = Drehwinkel des
+#                                                      Objekts um die z-Achse; bei runden
+#                                                      Objekten ohne Bedeutung
+
+# false: noch keine Kameradaten, keine Erkennung möglich (objects ist dann leer).
+# true und objects leer: keine Objekte dieser Farbe mehr im Suchbereich.
+bool success
+
+# Alle Objekte der Farbe im Suchbereich, Frame world
+geometry_msgs/PoseArray objects

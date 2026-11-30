@@ -1,5 +1,6 @@
 """Tests für die Koordinatenumrechnungen in geometry.py."""
 import numpy as np
+import pytest
 
 from object_detection.geometry import (
     SEARCH_X_MAX,
@@ -7,9 +8,11 @@ from object_detection.geometry import (
     SEARCH_Y_MAX,
     SEARCH_Y_MIN,
     camera_to_world,
+    edge_angle,
     is_within_search_area,
     pixel_to_camera,
     quaternion_to_matrix,
+    z_rotation_to_quaternion,
 )
 
 # Realistische Intrinsik einer 640 x 480-Kamera
@@ -97,3 +100,31 @@ def test_is_within_search_area_boundary_is_outside():
     assert not is_within_search_area([SEARCH_X_MAX, 0.5, 0.0])
     assert not is_within_search_area([0.0, SEARCH_Y_MIN, 0.0])
     assert not is_within_search_area([0.0, SEARCH_Y_MAX, 0.0])
+
+
+def test_z_rotation_zero_gives_identity_quaternion():
+    # Drehwinkel 0: keine Drehung, also der Standardwert einer ROS-Pose
+    np.testing.assert_allclose(z_rotation_to_quaternion(0.0), [0.0, 0.0, 0.0, 1.0], atol=1e-12)
+
+
+def test_z_rotation_90_degrees_turns_x_into_y():
+    # 90° gegen den Uhrzeigersinn: x-Achse zeigt danach nach +y, z-Achse bleibt
+    rotation = quaternion_to_matrix(*z_rotation_to_quaternion(np.pi / 2))
+
+    np.testing.assert_allclose(rotation @ [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], atol=1e-12)
+    np.testing.assert_allclose(rotation @ [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], atol=1e-12)
+
+
+def test_edge_along_x_has_angle_zero():
+    assert edge_angle([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]) == pytest.approx(0.0)
+
+
+def test_edge_angle_does_not_depend_on_direction():
+    # Dieselbe Kante in Gegenrichtung (atan2 gäbe 180°) liefert denselben Winkel
+    assert edge_angle([1.0, 0.0, 0.0], [0.0, 0.0, 0.0]) == pytest.approx(0.0)
+
+
+def test_edge_at_45_degrees():
+    assert edge_angle([0.0, 0.0, 0.0], [1.0, 1.0, 0.0]) == pytest.approx(np.pi / 4)
+    # Gegenrichtung: 45° - 180° = -135°, abgebildet auf 45°
+    assert edge_angle([1.0, 1.0, 0.0], [0.0, 0.0, 0.0]) == pytest.approx(np.pi / 4)
