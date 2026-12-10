@@ -43,3 +43,14 @@ services:
     environment:
       - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
     stop_signal: SIGINT
+
+  task_planning:
+    build: docker-task-planning
+    network_mode: host
+    ipc: host
+    environment:
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+    depends_on:
+      - sim
+      - object_detection
+    stop_signal: SIGINT

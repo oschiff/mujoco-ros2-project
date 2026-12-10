@@ -11,6 +11,7 @@ from mujoco_sim_msgs.action import MoveToPose
 from mujoco_sim_msgs.srv import MoveGripper
 from object_detection_msgs.srv import DetectObjects
 
+STARTUP_TIMEOUT = 60.0
 TRANSPORT_Z = 0.200
 BOXES = {"red": (-0.400, 0.450), "blue": (0.400, 0.450)}
 
@@ -51,11 +52,17 @@ def move_gripper(node, client, width):
     return reply
 
 
-def detect(node, client):
-    reply = wait_for_result(node, client.call_async(DetectObjects.Request()), "Erkennung")
-    if not reply.success or reply.objects.header.frame_id != "world":
-        raise RuntimeError("Erkennung liefert keine gültigen Daten im Frame world")
-    return reply.objects
+def detect(node, client, *, wait_for_camera=False):
+    deadline = time.monotonic() + STARTUP_TIMEOUT if wait_for_camera else None
+    while True:
+        reply = wait_for_result(node, client.call_async(DetectObjects.Request()), "Erkennung")
+        if reply.success:
+            if reply.objects.header.frame_id != "world":
+                raise RuntimeError("Objektposen liegen nicht im Frame world")
+            return reply.objects
+        if deadline is None or time.monotonic() >= deadline:
+            raise RuntimeError("Objekterkennung hat keine Kameradaten")
+        time.sleep(0.5)
 
 
 def image_stamp(objects):
@@ -80,12 +87,13 @@ def sort_objects(node, once):
         color: node.create_client(DetectObjects, f"/detect_{color}_object")
         for color in BOXES
     }
-    if not motion.wait_for_server(timeout_sec=5.0):
+    if not motion.wait_for_server(timeout_sec=STARTUP_TIMEOUT):
         raise RuntimeError("Bewegungsserver nicht erreichbar")
     for name, client in [("Greifer", gripper), *detection.items()]:
-        if not client.wait_for_service(timeout_sec=5.0):
+        if not client.wait_for_service(timeout_sec=STARTUP_TIMEOUT):
             raise RuntimeError(f"Service nicht erreichbar: {name}")
 
+    detect(node, detection["red"], wait_for_camera=True)
     previous_stamp = (-1, 0)
     while rclpy.ok():
         for color, client in detection.items():

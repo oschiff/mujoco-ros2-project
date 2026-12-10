@@ -6,8 +6,8 @@ table. Your task is to build the components that let the robot sort the objects 
 | Folder | Component |
 |---|---|
 | `docker-mujoco-sim/` | The simulation. **Given**, as a ready-made Docker image plus its interface package `mujoco_sim_msgs`; see its [README](docker-mujoco-sim/README.md) |
-| `docker-object-detection/` | Object detection. **Your task** |
-| `docker-task-planning/` | Task planning. **Your task** |
+| `docker-object-detection/` | [Object detection](docker-object-detection/README.md) |
+| `docker-task-planning/` | [Task planning](docker-task-planning/README.md) |
 
 Each component runs in a Docker container of its own. The components talk to each other only
 through ROS 2 (Humble) topics, services and actions.
@@ -56,19 +56,20 @@ which libraries you use and how you test them.
 
 ## docker-compose.yml
 
-`docker-compose.yml` starts the whole project. It contains the simulation; add one service per
-component. A service of a component built from its folder looks like:
+`docker-compose.yml` starts the simulation (`sim`), object detection
+(`object_detection`), and task planning (`task_planning`) in separate containers.
 
-```yaml
-  task_planning:
-    build: docker-task-planning
-    network_mode: host      # all containers in the host network, so that they find each other
-    ipc: host
-    environment:
-      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+From the repository root, build and start all three services:
+
+```bash
+docker compose up --build
 ```
 
-Then `docker compose up --build` builds your images and starts everything.
+On a machine without GPU access, use the CPU rendering override:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.nogpu.yml up --build
+```
 
 All containers must use the same `ROS_DOMAIN_ID`. If several groups work in the same network,
 choose a number of your own (0 to 101) in a `.env` file next to `docker-compose.yml`:
@@ -76,3 +77,15 @@ choose a number of your own (0 to 101) in a `.env` file next to `docker-compose.
 ```
 ROS_DOMAIN_ID=42
 ```
+
+## Verify the complete run
+
+Start all three services from the repository root using the Compose command above.
+In the simulator, check that red objects land in the left bin and blue objects in
+the right bin. Check the exit status with `docker compose ps -a task_planning`
+and inspect the output with `docker compose logs task_planning`. If you used the
+CPU rendering override, pass the same `-f` options to both commands. A successful
+run ends with exit code `0` for `task_planning`.
+
+See the [Task Planning README](docker-task-planning/README.md) for the sorting
+sequence, interface types, and limitations.
