@@ -1,7 +1,4 @@
-# Starts the project: `docker compose up` (add --build once your own components are in here).
-#
-# So far only the simulation. Add a service for each of your components
-# (docker-object-detection, docker-task-planning); see README.md.
+# Start simulation, detection and planning with docker compose up --build.
 #
 # Settings can be given in the shell or in a .env file in this folder, e.g.
 #   ROS_DOMAIN_ID=42 VIEWER=false docker compose up
@@ -46,6 +43,7 @@ services:
 
   task_planning:
     build: docker-task-planning
+    container_name: mujoco-planning
     network_mode: host
     ipc: host
     environment:
