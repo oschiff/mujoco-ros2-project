@@ -1,5 +1,9 @@
 FROM ros:humble-ros-base-jammy
 
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3-pytest ros-humble-ament-copyright ros-humble-ament-flake8 ros-humble-ament-pep257 \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /ros2_ws
 COPY ros2_ws/src/ ./src/
 RUN . /opt/ros/humble/setup.sh && colcon build
