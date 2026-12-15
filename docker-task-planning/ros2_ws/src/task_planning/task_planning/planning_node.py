@@ -3,9 +3,9 @@ import argparse
 import time
 
 from action_msgs.msg import GoalStatus
-from mujoco_sim_msgs.action import MoveToPose
-from mujoco_sim_msgs.srv import MoveGripper
-from object_detection_msgs.srv import DetectObjects
+from mujoco_sim_msgs.action import MoveToPose  # type: ignore
+from mujoco_sim_msgs.srv import MoveGripper  # type: ignore
+from object_detection_msgs.srv import DetectObjects  # type: ignore
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.utilities import remove_ros_args
@@ -19,7 +19,7 @@ class Robot:
     """Connect the sorting logic to the ROS services and action server."""
 
     def __init__(self, node):
-        """Set the initial objects and grasp outcomes."""
+        """Create the ROS clients and wait until all servers are available."""
         self.node = node
         self.motion = ActionClient(node, MoveToPose, '/mj/move_to_pose')
         self.gripper = node.create_client(MoveGripper, '/mj/move_gripper')
@@ -40,10 +40,13 @@ class Robot:
             raise RuntimeError('ROS beendet')
         if not future.done():
             raise TimeoutError(f'{description}: Zeitlimit überschritten')
-        return future.result()
+        result = future.result()
+        if result is None:
+            raise RuntimeError(f'{description}: kein Ergebnis erhalten')
+        return result
 
     def move(self, x, y, z, rotation=(1.0, 0.0, 0.0, 0.0)):
-        """Record the requested pose."""
+        """Send a MoveToPose goal, retry rejections and wait for the result."""
         goal = MoveToPose.Goal()
         goal.target_pose.header.frame_id = 'world'
         pose = goal.target_pose.pose
@@ -69,7 +72,7 @@ class Robot:
             raise RuntimeError(f'Bewegung fehlgeschlagen: {reply.result.message}')
 
     def grip(self, width):
-        """Record the width and simulate a grasp."""
+        """Call /mj/move_gripper and return whether an object is grasped."""
         request = MoveGripper.Request()
         request.width = width
         deadline = time.monotonic() + STARTUP_TIMEOUT
@@ -89,7 +92,7 @@ class Robot:
             time.sleep(min(0.5, remaining))
 
     def detect(self, color):
-        """Report visible objects and check the camera view."""
+        """Query the detection until a newer camera image yields the poses."""
         # Erst nach der Home-Fahrt einen Referenzzeitstempel abfragen.
         client = self.detection[color]
         deadline = time.monotonic() + STARTUP_TIMEOUT

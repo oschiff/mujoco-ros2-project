@@ -34,7 +34,7 @@ services:
 
   object_detection:
     build: docker-object-detection
-    container_name: object_detection
+    container_name: mujoco-detection
     network_mode: host
     ipc: host
     environment:

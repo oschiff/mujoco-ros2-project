@@ -4,7 +4,7 @@
   <version>0.1.0</version>
   <description>Sort red and blue objects in the MuJoCo workcell.</description>
   <maintainer email="ca03192@gmail.com">Can Arslan</maintainer>
-  <license>Unspecified</license>
+  <license>MIT</license>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>action_msgs</exec_depend>
   <exec_depend>mujoco_sim_msgs</exec_depend>
